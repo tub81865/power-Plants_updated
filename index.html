@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>US Electric Power Generation</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+    }
+
+    header {
+      padding: 10px 14px;
+      border-bottom: 1px solid #ccc;
+      background: white;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    header p {
+      margin: 4px 0 0;
+      font-size: 13px;
+    }
+
+    #map {
+      height: 80vh;
+      width: 100%;
+    }
+
+    footer {
+      padding: 10px 14px;
+      border-top: 1px solid #ccc;
+      background: white;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .leaflet-control-layers label {
+      font-size: 13px;
+    }
+
+    .layer-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 8px;
+      border: 1px solid #111;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>US Electric Power Generation</h1>
+    <p>Compare Biomass, Geothermal, and Solar power plants by capacity (MW). Click circles for plant details.</p>
+  </header>
+
+  <div id="map"></div>
+
+  <footer>
+    I applied the cartographic principle of decluttering by reducing proportional symbol sizes so nearby plants overlap less and are easier to distinguish. This makes the map less crowded and improves readability while still showing differences in generation capacity.
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="power-plants.js"></script>
+
+  <script>
+    const map = L.map("map").setView([39.5, -98.35], 4);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    function getRadius(mw) {
+      const n = Number(mw);
+      if (!Number.isFinite(n) || n <= 0) return 2;
+      return Math.sqrt(n) * 0.8;
+    }
+
+    function formatMW(mw) {
+      const n = Number(mw);
+      return Number.isFinite(n) ? n.toLocaleString() : "N/A";
+    }
+
+    function hasFuel(feature, fuelType) {
+      return (
+        feature &&
+        feature.properties &&
+        feature.properties.fuel_source &&
+        feature.properties.fuel_source[fuelType] !== undefined
+      );
+    }
+
+    const colors = {
+      Biomass: "red",
+      Geothermal: "orange",
+      Solar: "gold"
+    };
+
+    function buildLayer(fuelType, color) {
+      return L.geoJSON(plants, {
+        filter: function(feature) {
+          return hasFuel(feature, fuelType);
+        },
+
+        pointToLayer: function(feature, latlng) {
+          return L.circleMarker(latlng, {
+            radius: getRadius(feature.properties.capacity_mw),
+            fillColor: color,
+            color: "#111",
+            weight: 1,
+            fillOpacity: 0.7
+          });
+        },
+
+        onEachFeature: function(feature, layer) {
+          layer.bindPopup(
+            "<b>" + feature.properties.plant_name + "</b><br>" +
+            "Capacity: " + formatMW(feature.properties.capacity_mw) + " MW<br>" +
+            "Fuel: " + fuelType
+          );
+
+          layer.on("mouseover", function() {
+            layer.setStyle({
+              fillColor: "deepskyblue",
+              fillOpacity: 0.9
+            });
+          });
+
+          layer.on("mouseout", function() {
+            layer.setStyle({
+              fillColor: color,
+              fillOpacity: 0.7
+            });
+          });
+        }
+      });
+    }
+
+    const biomassLayer = buildLayer("Biomass", colors.Biomass);
+    const geothermalLayer = buildLayer("Geothermal", colors.Geothermal);
+    const solarLayer = buildLayer("Solar", colors.Solar);
+
+    biomassLayer.addTo(map);
+    geothermalLayer.addTo(map);
+    solarLayer.addTo(map);
+
+    const overlays = {
+      '<span class="layer-dot" style="background:red;"></span>Biomass': biomassLayer,
+      '<span class="layer-dot" style="background:orange;"></span>Geothermal': geothermalLayer,
+      '<span class="layer-dot" style="background:gold;"></span>Solar': solarLayer
+    };
+
+    L.control.layers(null, overlays, { collapsed: false }).addTo(map);
+
+    const visibleLayers = L.featureGroup([
+      biomassLayer,
+      geothermalLayer,
+      solarLayer
+    ]);
+
+    if (visibleLayers.getBounds().isValid()) {
+      map.fitBounds(visibleLayers.getBounds().pad(0.1));
+    }
+
+    console.log("Feature counts:");
+    console.log("Biomass:", biomassLayer.getLayers().length);
+    console.log("Geothermal:", geothermalLayer.getLayers().length);
+    console.log("Solar:", solarLayer.getLayers().length);
+  </script>
+
+</body>
+</html>
